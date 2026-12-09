@@ -9,9 +9,15 @@ A version is dated the day it reached production. Versions not listed
 (3.8.1-aubi.7, 3.8.28-aubi.1, 3.8.28-aubi.3, 3.8.28-aubi.4) failed their build and were never released.
 3.8.28-aubi.2 was tested only; its changes reached production with 3.8.28-aubi.5.
 
-## [Unreleased]
+## [3.8.28-aubi.7] - Unreleased (on test)
+
+Based on Gäld 3.8.28.
 
 ### Added
+- Payroll: a month already paid can be corrected on the next salary. In the payroll run,
+  pick the month to correct: Gäld recalculates it and adds the difference per contribution
+  as correction lines (e.g. "Correction LPP 11.2026"); the paid month stays as it was.
+  A corrected statement of that month can be downloaded for the employee.
 - Payroll: contribution profiles. An employee can have their own rate for a line of the
   rate set, or a fixed monthly LPP amount from the pension fund, from a given month; a new
   employee can take over another employee's profile. The employee page shows the profile and
