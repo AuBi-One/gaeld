@@ -22,12 +22,12 @@ class PayrollRunDefaultPeriodTest extends TestCase
     {
         parent::setUp();
         $this->setUpOrganization();
-        Carbon::setTestNow('2026-11-27 10:00:00');
+        $this->freeze();
     }
 
     protected function tearDown(): void
     {
-        Carbon::setTestNow();
+        $this->travelBack();
         parent::tearDown();
     }
 
@@ -78,8 +78,19 @@ class PayrollRunDefaultPeriodTest extends TestCase
         $this->assertDefaultPeriod(12, 2026);
     }
 
+    /**
+     * FakeTimeMiddleware (testing only) clears Carbon's test time after every request, so the
+     * date is frozen again before each one.
+     */
+    private function freeze(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-27 10:00:00'));
+    }
+
     private function assertDefaultPeriod(int $month, int $year): TestResponse
     {
+        $this->freeze();
+
         return $this->actingAs($this->user)->get('/payroll/run')->assertOk()
             ->assertInertia(fn ($page) => $page->component('Payroll/Run')
                 ->where('defaultPeriod', ['month' => $month, 'year' => $year]));
