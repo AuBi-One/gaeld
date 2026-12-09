@@ -24,6 +24,7 @@ Based on Gäld 3.8.28.
   its history; Social charges shows the contributions of all employees side by side.
 
 ### Changed
+- Security updates of the web framework and the passkey libraries.
 - Payroll: salary slips are no longer e-mailed to employees when posted. To send them
   automatically, tick "Envoyer les fiches de salaire par e-mail à la comptabilisation"
   under Paramètres > Général.
