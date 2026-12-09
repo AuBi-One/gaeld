@@ -11,6 +11,12 @@ A version is dated the day it reached production. Versions not listed
 
 ## [Unreleased]
 
+### Added
+- Payroll: contribution profiles. An employee can have their own rate for a line of the
+  rate set, or a fixed monthly LPP amount from the pension fund, from a given month; a new
+  employee can take over another employee's profile. The employee page shows the profile and
+  its history; Social charges shows the contributions of all employees side by side.
+
 ### Changed
 - Payroll: salary slips are no longer e-mailed to employees when posted. To send them
   automatically, tick "Envoyer les fiches de salaire par e-mail à la comptabilisation"
