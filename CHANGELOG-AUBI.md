@@ -9,7 +9,7 @@ A version is dated the day it reached production. Versions not listed
 (3.8.1-aubi.7, 3.8.28-aubi.1, 3.8.28-aubi.3, 3.8.28-aubi.4) failed their build and were never released.
 3.8.28-aubi.2 was tested only; its changes reached production with 3.8.28-aubi.5.
 
-## [3.8.28-aubi.7] - Unreleased (on test)
+## [3.8.28-aubi.7] - 2026-12-09
 
 Based on Gäld 3.8.28.
 
