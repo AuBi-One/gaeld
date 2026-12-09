@@ -126,6 +126,12 @@ class Employee extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** @return HasMany<EmployeeDeductionRate, $this> */
+    public function deductionRates(): HasMany
+    {
+        return $this->hasMany(EmployeeDeductionRate::class);
+    }
+
     /** @return HasMany<SalarySlip, $this> */
     public function salarySlips(): HasMany
     {

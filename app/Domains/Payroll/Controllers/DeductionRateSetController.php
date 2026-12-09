@@ -10,6 +10,7 @@ use App\Domains\Payroll\Models\DeductionRate;
 use App\Domains\Payroll\Models\DeductionRateSet;
 use App\Domains\Payroll\Models\Employee;
 use App\Domains\Payroll\Queries\DeductionRateSetQuery;
+use App\Domains\Payroll\Queries\EmployeeDeductionRateQuery;
 use App\Domains\Payroll\Requests\DuplicateDeductionRateSetRequest;
 use App\Domains\Payroll\Requests\StoreDeductionRateSetRequest;
 use App\Domains\Payroll\Requests\UpdateDeductionRateSetRequest;
@@ -45,6 +46,7 @@ class DeductionRateSetController extends Controller
                 ->get(['id', 'code', 'name'])
                 ->map(fn (Account $a) => ['id' => $a->id, 'code' => $a->code, 'name' => $a->name]),
             'canManage' => request()->user()?->can('manage', DeductionRateSet::class) ?? false,
+            'profileMatrix' => self::profileMatrix(rescue(fn () => request()->date('date')?->toDateString(), null, false) ?? now()->toDateString()),
         ]);
     }
 
@@ -212,5 +214,33 @@ class DeductionRateSetController extends Controller
             ->where('organization_id', $organizationId)
             ->whereNull('deduction_rate_code')
             ->update(['deduction_rate_code' => 'STANDARD']);
+    }
+
+    /**
+     * Every active employee's contributions on a date, side by side: which lines follow the set
+     * and which are the employee's own value.
+     *
+     * @return array{date: string, employees: list<array{id: string, name: string, set_code: string|null}>, lines: list<array{code: string, name: string, type: string}>, cells: array<string, array<string, array{value: string, own: bool}>>}
+     */
+    private static function profileMatrix(string $date): array
+    {
+        $employees = Employee::query()->where('is_active', true)->orderBy('last_name')->get();
+        $lines = [];
+        $cells = [];
+        $people = [];
+        foreach ($employees as $employee) {
+            $profile = EmployeeDeductionRateQuery::profile($employee, $date);
+            $people[] = ['id' => (string) $employee->id, 'name' => $employee->fullName(), 'set_code' => $profile['set_code']];
+            foreach ($profile['lines'] as $line) {
+                $lines[$line['code']] ??= ['code' => $line['code'], 'name' => $line['name'], 'type' => $line['type']];
+                $own = $line['own'];
+                $cells[(string) $employee->id][$line['code']] = [
+                    'value' => $own === null ? $line['set_rate'].' %' : ($own['amount'] !== null ? 'CHF '.$own['amount'] : $own['rate'].' %'),
+                    'own' => $own !== null,
+                ];
+            }
+        }
+
+        return ['date' => $date, 'employees' => $people, 'lines' => array_values($lines), 'cells' => $cells];
     }
 }

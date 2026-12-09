@@ -6,6 +6,7 @@ use App\Domains\Payroll\Contracts\SourceTaxServiceInterface;
 use App\Domains\Payroll\Models\Employee;
 use App\Domains\Payroll\Models\SalarySlip;
 use App\Domains\Payroll\Queries\DeductionRateSetQuery;
+use App\Domains\Payroll\Queries\EmployeeDeductionRateQuery;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Crypt;
@@ -80,8 +81,13 @@ class PayrollCalculator
         // only when it has no set at all.
         $set = DeductionRateSetQuery::forEmployee($employee, $period->toDateString());
         $rates = $set?->rates()->where('is_active', true)->get();
-
-        $deductions = $this->deductionService->calculateDeductions($grossSalary, $rates);
+        // The employee's own values (profile) for the period replace the set's: a rate, or a fixed
+        // monthly amount (LPP), scaled to the part of the month worked and paid. The set still gives
+        // each line's name, account and certificate box.
+        $paid = Money::subtract($baseSalary, $unpaidLeaveAmount);
+        $own = $rates === null ? ['fixed' => [], 'codes' => []] : EmployeeDeductionRateQuery::apply($employee, $period->toDateString(), $rates, $paid, Money::normalize((string) $employee->gross_salary));
+        $fixedAmounts = $own['fixed'];
+        $deductions = $this->deductionService->calculateDeductions($grossSalary, $rates, $fixedAmounts);
         $deductions['base_salary'] = $baseSalary;
         $deductions['thirteenth_salary'] = $thirteenthSalary;
         $deductions['unpaid_leave_days'] = $unpaidLeaveDays;
@@ -100,7 +106,7 @@ class PayrollCalculator
             'deduction_snapshot' => [
                 'set_id' => $set?->id,
                 'set_code' => $set?->code,
-                'lines' => DeductionRateSetQuery::snapshotLines($rates),
+                'lines' => DeductionRateSetQuery::snapshotLines($rates, $fixedAmounts, $grossSalary, $own['codes']),
             ],
             'adjustments' => [
                 'base_salary' => $baseSalary,

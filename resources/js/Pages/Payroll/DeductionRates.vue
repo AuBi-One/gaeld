@@ -20,7 +20,14 @@ const props = defineProps({
   // Liability accounts only: the mapped account is the one credited.
   deductionRateAccounts: { type: Array, default: () => [] },
   canManage: { type: Boolean, default: false },
+  // Active employees' contributions on a date: set value or the employee's own (matrix).
+  profileMatrix: { type: Object, default: () => ({ date: '', employees: [], lines: [], cells: {} }) },
 })
+
+const matrixDate = ref(props.profileMatrix.date)
+function showMatrix() {
+  router.get('/payroll/deduction-rates', { date: matrixDate.value }, { preserveScroll: true, preserveState: true })
+}
 
 const { t } = useTranslations()
 
@@ -548,5 +555,41 @@ function submitDuplicate(set) {
       @confirm="removeSet"
       @cancel="setToDelete = null"
     />
+    <Card v-if="profileMatrix.employees.length" class="mt-6">
+      <CardHeader>
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <CardTitle>{{ t('contribution_matrix_title') }}</CardTitle>
+            <p class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{{ t('contribution_matrix_hint') }}</p>
+          </div>
+          <div class="flex items-end gap-2">
+            <FormInput id="matrix_date" v-model="matrixDate" type="date" :label="t('contribution_profile_on')" />
+            <Button variant="outline" size="sm" @click="showMatrix">{{ t('contribution_profile_show') }}</Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-left text-xs uppercase text-[hsl(var(--muted-foreground))]">
+            <tr>
+              <th class="pb-2">{{ t('deduction_rate_name_placeholder') }}</th>
+              <th v-for="e in profileMatrix.employees" :key="e.id" class="pb-2 text-right">
+                <a :href="`/payroll/employees/${e.id}`" class="hover:underline">{{ e.name }}</a>
+                <span class="block font-normal normal-case">{{ e.set_code ?? '—' }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[hsl(var(--border))]">
+            <tr v-for="line in profileMatrix.lines" :key="line.code">
+              <td class="py-2">{{ line.name }} <span class="text-xs text-[hsl(var(--muted-foreground))]">({{ line.type === 'employee' ? t('deduction_rate_employee') : t('deduction_rate_employer') }})</span></td>
+              <td v-for="e in profileMatrix.employees" :key="e.id" class="py-2 text-right font-mono"
+                  :class="profileMatrix.cells[e.id]?.[line.code]?.own ? 'font-semibold text-[hsl(var(--primary))]' : ''">
+                {{ profileMatrix.cells[e.id]?.[line.code]?.value ?? '—' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </CardContent>
+    </Card>
   </AppLayout>
 </template>

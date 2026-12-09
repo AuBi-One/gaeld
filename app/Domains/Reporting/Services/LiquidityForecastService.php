@@ -8,6 +8,7 @@ use App\Domains\Expenses\Models\RecurringExpense;
 use App\Domains\Invoicing\Enums\RecurrenceFrequency;
 use App\Domains\Payroll\Models\Employee;
 use App\Domains\Payroll\Queries\DeductionRateSetQuery;
+use App\Domains\Payroll\Queries\EmployeeDeductionRateQuery;
 use App\Domains\Payroll\Services\SwissDeductionService;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
@@ -138,8 +139,11 @@ class LiquidityForecastService
             // The employee's deduction-rate set for today, as payroll resolves
             // it; an employee whose set is missing counts with the defaults
             // here (payroll itself refuses to calculate that slip).
+            $fixed = [];
             try {
                 $rates = DeductionRateSetQuery::forEmployee($employee, $today)?->rates()->where('is_active', true)->get();
+                // The employee's own values (e.g. LPP amounts), as payroll applies them.
+                $fixed = $rates === null ? [] : EmployeeDeductionRateQuery::apply($employee, $today, $rates)['fixed'];
             } catch (\DomainException) {
                 $rates = null;
             }
@@ -151,7 +155,7 @@ class LiquidityForecastService
                 $gross = Money::divideRounded(Money::multiply($gross, '13'), '12');
             }
 
-            $employerCharges = $this->deductionService->calculateDeductions($gross, $rates)['total_employer'];
+            $employerCharges = $this->deductionService->calculateDeductions($gross, $rates, $fixed)['total_employer'];
             $total = Money::add($total, Money::add($gross, $employerCharges));
         }
 

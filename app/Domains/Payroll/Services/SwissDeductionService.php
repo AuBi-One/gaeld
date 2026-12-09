@@ -49,9 +49,10 @@ class SwissDeductionService
      * Calculate all deductions for a given gross salary.
      *
      * @param  Collection<int, DeductionRate>|null  $rates
+     * @param  array<string, string>  $fixedAmounts  Fixed CHF amounts by line code, instead of the rate
      * @return array{avs_employee: string, avs_employer: string, ac_employee: string, ac_employer: string, aanp_employee: string, lpp_employee: string, lpp_employer: string, total_employee: string, total_employer: string, net_salary: string}
      */
-    public function calculateDeductions(string $grossSalary, ?Collection $rates = null): array
+    public function calculateDeductions(string $grossSalary, ?Collection $rates = null, array $fixedAmounts = []): array
     {
         if ($rates === null || $rates->isEmpty()) {
             if (app()->bound(LoggerInterface::class)) {
@@ -69,7 +70,8 @@ class SwissDeductionService
         $totalEmployer = '0.00';
 
         foreach ($rateMap as $code => $rate) {
-            $amount = Money::percentage($grossSalary, $rate['rate']);
+            // A fixed monthly amount (an employee's own value) replaces the percentage.
+            $amount = isset($fixedAmounts[$code]) ? Money::normalize($fixedAmounts[$code]) : Money::percentage($grossSalary, $rate['rate']);
             $deductions[$code] = $amount;
 
             if ($rate['type'] === 'employee') {

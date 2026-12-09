@@ -6,6 +6,7 @@ use App\Domains\Payroll\Models\DeductionRate;
 use App\Domains\Payroll\Models\DeductionRateSet;
 use App\Domains\Payroll\Models\Employee;
 use App\Domains\Payroll\Services\SwissDeductionService;
+use App\Support\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -83,9 +84,11 @@ class DeductionRateSetQuery
      * built-in defaults when there is no set (null).
      *
      * @param  Collection<int, DeductionRate>|null  $rates
-     * @return array<string, array{name: string, type: string, rate: string, account_id: int|null, certificate_box: string|null}>
+     * @param  array<string, string>  $fixedAmounts
+     * @param  list<string>  $personalCodes  Lines whose value is the employee's own
+     * @return array<string, array{name: string, type: string, rate: string, account_id: int|null, certificate_box: string|null, source?: string, amount?: string}>
      */
-    public static function snapshotLines(?Collection $rates): array
+    public static function snapshotLines(?Collection $rates, array $fixedAmounts = [], ?string $gross = null, array $personalCodes = []): array
     {
         if ($rates === null) {
             return self::defaultLines();
@@ -93,7 +96,18 @@ class DeductionRateSetQuery
 
         $lines = [];
         foreach ($rates as $rate) {
-            $lines[$rate->code] = self::line($rate);
+            $line = self::line($rate);
+            if (in_array($rate->code, $personalCodes, true)) {
+                $line['source'] = 'employee';
+            }
+            if (isset($fixedAmounts[$rate->code])) {
+                // A fixed amount: the rate shown is what it comes to on this gross salary.
+                $line['amount'] = Money::normalize($fixedAmounts[$rate->code]);
+                $line['rate'] = $gross !== null && Money::isPositive($gross)
+                    ? number_format((float) $fixedAmounts[$rate->code] / (float) $gross * 100, 4, '.', '')
+                    : '0.0000';
+            }
+            $lines[$rate->code] = $line;
         }
 
         return $lines;

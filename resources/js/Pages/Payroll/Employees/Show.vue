@@ -13,6 +13,7 @@ import EmptyState from '@/Components/UI/EmptyState.vue'
 import { useTranslations } from '@/lib/useTranslations'
 import { useFormatters } from '@/lib/useFormatters'
 import { countryLabel } from '@/lib/contactOptions'
+import ContributionProfileCard from '@/Components/Payroll/ContributionProfileCard.vue'
 import { computed } from 'vue'
 import { FileText, Pencil } from 'lucide-vue-next'
 
@@ -26,6 +27,12 @@ const props = defineProps({
   certificateYears: { type: Array, default: () => [] },
   // Labels of what a salary certificate still needs (refused until complete).
   certificateMissing: { type: Array, default: () => [] },
+  // Contributions on profileDate: the set's lines with the employee's own values.
+  profileDate: { type: String, default: '' },
+  profile: { type: Object, default: () => ({ set_code: null, set_title: null, lines: [] }) },
+  profileHistory: { type: Array, default: () => [] },
+  profileCodes: { type: Object, default: () => ({}) },
+  canEditProfile: { type: Boolean, default: false },
 })
 
 
@@ -134,6 +141,16 @@ const salaryColumns = computed(() => [
         </CardContent>
       </Card>
     </div>
+
+    <ContributionProfileCard
+      class="mb-6"
+      :employee-id="employee.id"
+      :date="profileDate"
+      :profile="profile"
+      :history="profileHistory"
+      :codes="profileCodes"
+      :can-edit="payrollWritable && canEditProfile"
+    />
 
     <!-- Salary history -->
     <Card>

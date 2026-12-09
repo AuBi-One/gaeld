@@ -20,6 +20,8 @@ const { t } = useTranslations()
 const props = defineProps({
   deductionRateCodes: { type: Array, default: () => [] },
   withholdingTaxEnabled: { type: Boolean, default: false },
+  // Employees whose contribution profile (own values) a new one can take over.
+  profileSources: { type: Array, default: () => [] },
 })
 
 // Without any rate set the built-in defaults apply; once there is one, every
@@ -28,6 +30,16 @@ const deductionRateCodeOptions = [
   { value: '', label: props.deductionRateCodes.length ? t('deduction_rate_code_choose') : t('deduction_rate_code_none') },
   ...props.deductionRateCodes.map(code => ({ value: code, label: code })),
 ]
+
+const profileSourceOptions = [
+  { value: '', label: t('contribution_profile_copy_none') },
+  ...props.profileSources.map(s => ({ value: s.id, label: s.name })),
+]
+// Taking over a profile also takes the employee's rate set code.
+function takeSourceCode(id) {
+  const source = props.profileSources.find(s => s.id === id)
+  if (source?.code) form.deduction_rate_code = source.code
+}
 
 const statusOptions = [
   { value: 'active', label: t('employee_status_active') },
@@ -57,6 +69,7 @@ const form = useForm({
   source_tax_municipality_code: '',
   has_thirteenth_salary: false,
   deduction_rate_code: props.deductionRateCodes.length === 1 ? props.deductionRateCodes[0] : '',
+  copy_profile_from: '',
 })
 
 function submit() {
@@ -80,6 +93,7 @@ function submit() {
     source_tax_municipality_code: data.source_tax_municipality_code || null,
     has_thirteenth_salary: data.has_thirteenth_salary,
     deduction_rate_code: data.deduction_rate_code || null,
+    copy_profile_from: data.copy_profile_from || null,
   })).post('/payroll/employees')
 }
 </script>
@@ -192,6 +206,17 @@ function submit() {
                 :error="form.errors.deduction_rate_code"
               />
               <p class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{{ t('deduction_rate_code_hint') }}</p>
+            </div>
+            <div v-if="profileSources.length">
+              <FormSelect
+                id="copy_profile_from"
+                v-model="form.copy_profile_from"
+                :label="t('contribution_profile_copy_from')"
+                :options="profileSourceOptions"
+                :error="form.errors.copy_profile_from"
+                @update:model-value="takeSourceCode"
+              />
+              <p class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{{ t('contribution_profile_copy_from_hint') }}</p>
             </div>
             <label class="flex items-start gap-2 text-sm sm:col-span-2">
               <input

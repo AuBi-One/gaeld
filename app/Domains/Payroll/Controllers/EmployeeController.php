@@ -11,6 +11,7 @@ use App\Domains\Payroll\DTOs\CreateEmployeeData;
 use App\Domains\Payroll\DTOs\UpdateEmployeeData;
 use App\Domains\Payroll\Models\Employee;
 use App\Domains\Payroll\Queries\DeductionRateSetQuery;
+use App\Domains\Payroll\Queries\EmployeeDeductionRateQuery;
 use App\Domains\Payroll\Queries\EmployeeQuery;
 use App\Domains\Payroll\Requests\StoreEmployeeRequest;
 use App\Domains\Payroll\Requests\UpdateEmployeeRequest;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Controller;
 use App\Support\FeatureFlag;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -46,6 +48,9 @@ class EmployeeController extends Controller
 
         return Inertia::render('Payroll/Employees/Create', [
             'deductionRateCodes' => DeductionRateSetQuery::codes(),
+            // Employees whose contribution profile a new one can start from.
+            'profileSources' => Employee::query()->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'deduction_rate_code'])
+                ->map(fn (Employee $e) => ['id' => $e->id, 'name' => $e->fullName(), 'code' => $e->deduction_rate_code])->values(),
             'withholdingTaxEnabled' => FeatureFlag::enabledForOrg('withholding_tax', $currentOrg->get()),
         ]);
     }
@@ -58,7 +63,16 @@ class EmployeeController extends Controller
         $validated = $request->validated();
         $validated['organization_id'] = $currentOrg->id();
 
-        $employee = $action->execute(CreateEmployeeData::fromArray($validated));
+        $employee = DB::transaction(function () use ($action, $validated): Employee {
+            $employee = $action->execute(CreateEmployeeData::fromArray($validated));
+            // Profile taken over from another employee: their own values valid at the entry date.
+            if (! empty($validated['copy_profile_from'])) {
+                $source = Employee::query()->whereKey((string) $validated['copy_profile_from'])->firstOrFail();
+                EmployeeDeductionRateQuery::copyFrom($source, $employee, $employee->entry_date->copy()->startOfMonth()->toDateString());
+            }
+
+            return $employee;
+        });
 
         return redirect()->route('payroll.employees.show', $employee)
             ->with('success', __('app.employee_created'));
@@ -74,8 +88,19 @@ class EmployeeController extends Controller
             ->orderByDesc('period_month')]);
         $salarySlips = $employee->salarySlips;
 
+        $profileDate = rescue(fn () => request()->date('date')?->toDateString(), null, false) ?? now()->toDateString();
+
         return Inertia::render('Payroll/Employees/Show', [
             'employee' => $employee,
+            // Contributions on a date: the rate set's lines with the employee's own values.
+            'profileDate' => $profileDate,
+            'profile' => EmployeeDeductionRateQuery::profile($employee, $profileDate),
+            'profileHistory' => EmployeeDeductionRateQuery::history($employee)->map(fn ($v) => [
+                'id' => $v->id, 'code' => $v->code, 'rate' => $v->rate, 'amount' => $v->amount,
+                'date_from' => $v->date_from->toDateString(), 'date_to' => $v->date_to?->toDateString(), 'note' => $v->note,
+            ])->values(),
+            'profileCodes' => EmployeeDeductionRateQuery::lineCodes($employee),
+            'canEditProfile' => request()->user()?->can('update', $employee) ?? false,
             'salarySlips' => $salarySlips,
             'certificateYears' => $salarySlips
                 ->whereNotNull('posted_at')

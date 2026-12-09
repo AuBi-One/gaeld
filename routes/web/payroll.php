@@ -3,6 +3,7 @@
 use App\Domains\Payroll\Controllers\DeductionRateController;
 use App\Domains\Payroll\Controllers\DeductionRateSetController;
 use App\Domains\Payroll\Controllers\EmployeeController;
+use App\Domains\Payroll\Controllers\EmployeeDeductionRateController;
 use App\Domains\Payroll\Controllers\PayrollRunController;
 use App\Domains\Payroll\Controllers\SalaryCertificateController;
 use App\Domains\Payroll\Controllers\SalarySlipController;
@@ -26,6 +27,9 @@ Route::middleware('feature:payroll')->group(function () {
     Route::get('payroll/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('payroll.employees.edit');
     Route::match(['put', 'patch'], 'payroll/employees/{employee}', [EmployeeController::class, 'update'])->name('payroll.employees.update');
     Route::delete('payroll/employees/{employee}', [EmployeeController::class, 'destroy'])->name('payroll.employees.destroy');
+    Route::post('payroll/employees/{employee}/deduction-rates', [EmployeeDeductionRateController::class, 'store'])->name('payroll.employees.deduction-rates.store');
+    Route::put('payroll/employee-deduction-rates/{employeeDeductionRate}', [EmployeeDeductionRateController::class, 'update'])->name('payroll.employees.deduction-rates.update');
+    Route::delete('payroll/employee-deduction-rates/{employeeDeductionRate}', [EmployeeDeductionRateController::class, 'destroy'])->name('payroll.employees.deduction-rates.destroy');
 
     Route::post('/payroll/salary-slips/generate', [SalarySlipController::class, 'generate'])->name('payroll.salarySlips.generate');
     Route::post('/payroll/salary-slips/{slip}/post', [SalarySlipController::class, 'post'])->name('payroll.salarySlips.post');
