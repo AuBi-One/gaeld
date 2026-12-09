@@ -31,6 +31,8 @@ const props = defineProps({
   defaultPeriod: { type: Object, default: null },
   // Accounts the salary payment file can be paid from (empty: the user may not see bank accounts).
   bankAccounts: { type: Array, default: () => [] },
+  // { [employeeId]: [{ id, period: 'YYYY-MM' }] } posted months a slip of this run can correct.
+  correctableSlips: { type: Object, default: () => ({}) },
 })
 
 // Items dated after the salary month are not offered (they cannot be paid with it).
@@ -68,8 +70,38 @@ const adjustments = ref(Object.fromEntries(
     reimbursement_amount: '0.00',
     // Nothing is ticked by default: tick the claims to pay with this salary.
     reimbursement_item_ids: [],
+    // Earlier posted months to correct on this salary (amounts computed by the server).
+    correct_slip_ids: [],
   }])
 ))
+
+// Corrections of earlier months: the month picked per employee and the proposal fetched for it.
+const correctionPick = ref({})
+const correctionLines = ref({})
+const correctionLoading = ref(false)
+function periodLabelOf(period) {
+  const [y, m] = period.split('-')
+  return `${intlMonthName(Number(m) - 1)} ${y}`
+}
+async function loadCorrection(employeeId) {
+  const slipId = correctionPick.value[employeeId]
+  if (!slipId) return
+  correctionLoading.value = true
+  try {
+    const response = await fetch(`/payroll/salary-slips/${slipId}/correction`, { headers: { Accept: 'application/json' } })
+    const data = await response.json()
+    correctionLines.value = { ...correctionLines.value, [slipId]: response.ok ? data.lines : [] }
+    if (!response.ok) errorMessage.value = data.message || t('payroll_post_error')
+  } finally {
+    correctionLoading.value = false
+  }
+}
+function toggleCorrection(employeeId, slipId) {
+  const adjustment = adjustmentFor(employeeId)
+  adjustment.correct_slip_ids = adjustment.correct_slip_ids.includes(slipId)
+    ? adjustment.correct_slip_ids.filter(id => id !== slipId)
+    : [...adjustment.correct_slip_ids, slipId]
+}
 
 function toggleItem(employeeId, itemId) {
   const adjustment = adjustmentFor(employeeId)
@@ -203,6 +235,7 @@ function adjustmentPayload() {
       unpaid_leave_days: Number(adjustment?.unpaid_leave_days) || 0,
       reimbursement_amount: adjustment?.reimbursement_amount || '0.00',
       reimbursement_item_ids: adjustment?.reimbursement_item_ids ?? [],
+      correct_slip_ids: adjustment?.correct_slip_ids ?? [],
     }
   })
 }
@@ -475,6 +508,45 @@ async function postSlips() {
                 <span class="flex-1 truncate">{{ item.label }}</span>
                 <span class="font-mono">{{ formatCurrency(item.amount) }}</span>
               </label>
+            </div>
+            <div v-if="correctableSlips[emp.id]?.length" class="space-y-2 sm:col-span-3">
+              <p class="text-xs font-medium">{{ t('payroll_correction_title') }}</p>
+              <p class="text-xs text-[hsl(var(--muted-foreground))]">{{ t('payroll_correction_desc') }}</p>
+              <div class="flex flex-wrap items-end gap-2">
+                <select v-model="correctionPick[emp.id]" class="h-9 rounded-md border border-[hsl(var(--input))] bg-transparent px-2 text-sm" :aria-label="t('payroll_correction_month')">
+                  <option :value="undefined">{{ t('payroll_correction_month') }}</option>
+                  <option v-for="s in correctableSlips[emp.id]" :key="s.id" :value="s.id">{{ periodLabelOf(s.period) }}</option>
+                </select>
+                <Button size="sm" variant="outline" :disabled="!correctionPick[emp.id] || correctionLoading" @click="loadCorrection(emp.id)">{{ t('payroll_correction_compute') }}</Button>
+              </div>
+              <template v-for="s in correctableSlips[emp.id]" :key="'c' + s.id">
+                <div v-if="correctionLines[s.id]" class="rounded-md border border-[hsl(var(--border))] p-2">
+                  <p v-if="!correctionLines[s.id].length" class="text-xs text-[hsl(var(--muted-foreground))]">{{ t('payroll_correction_none', { period: periodLabelOf(s.period) }) }}</p>
+                  <template v-else>
+                    <table class="w-full text-xs">
+                      <thead class="text-[hsl(var(--muted-foreground))]">
+                        <tr><th class="text-left">{{ periodLabelOf(s.period) }}</th><th class="text-right">{{ t('payroll_correction_was') }}</th><th class="text-right">{{ t('payroll_correction_should') }}</th><th class="text-right">{{ t('payroll_correction_already') }}</th><th class="text-right">{{ t('payroll_correction_amount') }}</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="line in correctionLines[s.id]" :key="line.code">
+                          <td>{{ line.name }}</td>
+                          <td class="text-right font-mono">{{ formatCurrency(line.old) }}</td>
+                          <td class="text-right font-mono">{{ formatCurrency(line.new) }}</td>
+                          <td class="text-right font-mono">{{ formatCurrency(line.already) }}</td>
+                          <td class="text-right font-mono">{{ formatCurrency(line.amount) }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" class="h-4 w-4 accent-[hsl(var(--primary))]" :checked="adjustmentFor(emp.id).correct_slip_ids.includes(s.id)" @change="toggleCorrection(emp.id, s.id)" />
+                        {{ t('payroll_correction_apply') }}
+                      </label>
+                      <a :href="`/payroll/salary-slips/${s.id}/corrected-pdf?inline=1`" target="_blank" class="text-xs text-[hsl(var(--primary))] hover:underline">{{ t('payroll_corrected_statement_title') }}</a>
+                    </div>
+                  </template>
+                </div>
+              </template>
             </div>
           </div>
         </div>

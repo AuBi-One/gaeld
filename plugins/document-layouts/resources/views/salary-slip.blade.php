@@ -64,7 +64,8 @@
 </table>
 
 <table class="title">
-    <tr><td class="label big">{{ $t('slip_title') }}</td><td class="big">{{ $month }}</td></tr>
+    <tr><td class="label big">{{ $correctionNote ? $t('slip_title_corrected') : $t('slip_title') }}</td><td class="big">{{ $month }}</td></tr>
+    @if($correctionNote)<tr><td class="label"></td><td>{{ $correctionNote }}</td></tr>@endif
     <tr><td class="label">{{ $t('date') }}</td><td>{{ $date }}</td></tr>
     @if($ahvNumber)<tr><td class="label">{{ $t('ahv_number') }}</td><td>{{ $ahvNumber }}</td></tr>@endif
 </table>

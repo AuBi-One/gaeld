@@ -31,6 +31,11 @@ class UnpostPayrollAction
         if ($slip->payment_file_at !== null) {
             throw new \DomainException(__('app.salary_slip_in_payment_file'));
         }
+        // A later slip corrects this month: unposting and regenerating it would correct it twice.
+        if (SalarySlip::query()->where('employee_id', $slip->employee_id)->whereKeyNot($slip->id)->get()
+            ->contains(fn (SalarySlip $other): bool => collect($other->corrections())->contains('source_slip_id', (string) $slip->id))) {
+            throw new \DomainException(__('app.salary_slip_corrected_later'));
+        }
 
         DB::transaction(function () use ($slip): void {
             // Re-checked under the row lock the salary payment file takes, so the two cannot cross.

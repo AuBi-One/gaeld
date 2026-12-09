@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\Crypt;
  * @property string $net_salary
  * @property string|null $journal_entry_id
  * @property array<string, mixed> $deductions
- * @property array{base_salary: string, thirteenth_salary: string, unpaid_leave_days: int, unpaid_leave_amount: string, reimbursement_amount: string, reimbursement_items?: list<array{id: string, date: string, label: string, amount: string, account_code: string}>}|null $adjustments
+ * @property array{base_salary: string, thirteenth_salary: string, unpaid_leave_days: int, unpaid_leave_amount: string, reimbursement_amount: string, reimbursement_items?: list<array{id: string, date: string, label: string, amount: string, account_code: string}>, corrections?: list<array{code: string, name: string, type: string, amount: string, period: string, source_slip_id: string, note: string|null}>}|null $adjustments
  * @property array<string, mixed>|null $employee_snapshot
  * @property array{set_id: int|null, set_code: string|null, lines: array<string, array{name: string, type: string, rate: string, account_id: int|null, certificate_box: string|null}>}|null $deduction_snapshot
  * @property string|null $source_tax_base
@@ -210,6 +210,36 @@ class SalarySlip extends Model
     }
 
     /**
+     * Corrections of earlier months carried by this slip (e.g. "LPP 11.2026"): each a signed
+     * amount on a line of the set; included in the totals and net, booked on the line's account,
+     * shown apart from the month's own amounts.
+     *
+     * @return list<array{code: string, name: string, type: string, amount: string, period: string, source_slip_id: string, note: string|null}>
+     */
+    public function corrections(): array
+    {
+        $adjustments = $this->adjustments ?? [];
+
+        return $adjustments['corrections'] ?? [];
+    }
+
+    /**
+     * The month's own amounts plus this slip's corrections, by code: what is booked and what
+     * counts for the salary certificate.
+     *
+     * @return array<string, string>
+     */
+    public function bookedChargeAmounts(): array
+    {
+        $amounts = $this->chargeAmounts();
+        foreach ($this->corrections() as $correction) {
+            $amounts[$correction['code']] = Money::add($amounts[$correction['code']] ?? Money::zero(), $correction['amount']);
+        }
+
+        return $amounts;
+    }
+
+    /**
      * Every social-charge deduction actually on this slip, one row per
      * charge (whatever its code — not a fixed AVS/AC/AANP/LPP list), with
      * its employee and employer amounts and the name configured for it in
@@ -230,6 +260,15 @@ class SalarySlip extends Model
             $type = $lines[$code]['type'] ?? (str_ends_with($code, '_employer') ? 'employer' : 'employee');
             $side = $type === 'employer' ? 'employer' : 'employee';
             $rows[$key][$side] = Money::add($rows[$key][$side], $amount);
+        }
+
+        // Corrections of earlier months, one row per corrected line and month.
+        foreach ($this->corrections() as $correction) {
+            $key = 'correction:'.$correction['period'].':'.preg_replace('/_(employee|employer)$/', '', $correction['code']);
+            $period = substr($correction['period'], 5, 2).'.'.substr($correction['period'], 0, 4);
+            $rows[$key] ??= ['name' => __('app.payroll_correction_row', ['name' => preg_replace('/\s*\((employee|employer|employé|employeur)\)$/iu', '', $correction['name']), 'period' => $period]), 'employee' => '0.00', 'employer' => '0.00'];
+            $side = $correction['type'] === 'employer' ? 'employer' : 'employee';
+            $rows[$key][$side] = Money::add($rows[$key][$side], $correction['amount']);
         }
 
         return array_values($rows);

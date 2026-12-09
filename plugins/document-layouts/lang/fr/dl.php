@@ -43,4 +43,6 @@ return [
     'reimbursement' => 'Remboursement de frais',
     'net_salary' => 'Salaire mensuel net',
     'payment' => 'Paiement',
+    'slip_title_corrected' => 'Décompte rectificatif',
+    'slip_correction' => 'Correction :name :period',
 ];

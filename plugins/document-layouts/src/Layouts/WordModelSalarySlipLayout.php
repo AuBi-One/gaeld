@@ -86,6 +86,8 @@ final class WordModelSalarySlipLayout implements SalarySlipPdfLayoutInterface
             'earnings' => $this->earnings($slip, $t),
             'gross' => Format::money((string) $slip->gross_salary),
             'charges' => $charges = $this->charges($slip, $t),
+            // A corrected statement (document only): its own title and why it was issued.
+            'correctionNote' => $slip->getAttribute('correction_note'),
             'totalCharges' => $this->totals($slip, $charges),
             'sourceTax' => $this->sourceTax($slip),
             'other' => $this->other($slip, $t),
@@ -176,6 +178,23 @@ final class WordModelSalarySlipLayout implements SalarySlipPdfLayoutInterface
                 'employer_rate_value' => Money::isZero($group['employer']) ? '0' : $group['employer_rate'],
                 'employee_rate_value' => Money::isZero($group['employee']) ? '0' : $group['employee_rate'],
                 'amount_value' => $group['employee'],
+            ];
+        }
+
+        // Corrections of earlier months (employee side): own rows, no rate.
+        foreach ($slip->corrections() as $correction) {
+            if ($correction['type'] === 'employer') {
+                continue;
+            }
+            $period = substr($correction['period'], 5, 2).'.'.substr($correction['period'], 0, 4);
+            $rows[] = [
+                'label' => $t('slip_correction', ['name' => preg_replace('/\s*\((employee|employer|employé|employeur)\)$/iu', '', $correction['name']), 'period' => $period]),
+                'employer_rate' => null,
+                'employee_rate' => null,
+                'amount' => Format::money($correction['amount']),
+                'employer_rate_value' => '0',
+                'employee_rate_value' => '0',
+                'amount_value' => $correction['amount'],
             ];
         }
 

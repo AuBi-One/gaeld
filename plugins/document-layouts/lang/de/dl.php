@@ -43,4 +43,6 @@ return [
     'reimbursement' => 'Spesenrückerstattung',
     'net_salary' => 'Nettomonatslohn',
     'payment' => 'Zahlung',
+    'slip_title_corrected' => 'Korrigierte Lohnabrechnung',
+    'slip_correction' => 'Korrektur :name :period',
 ];

@@ -31,6 +31,8 @@ Route::middleware('feature:payroll')->group(function () {
     Route::put('payroll/employee-deduction-rates/{employeeDeductionRate}', [EmployeeDeductionRateController::class, 'update'])->name('payroll.employees.deduction-rates.update');
     Route::delete('payroll/employee-deduction-rates/{employeeDeductionRate}', [EmployeeDeductionRateController::class, 'destroy'])->name('payroll.employees.deduction-rates.destroy');
 
+    Route::get('/payroll/salary-slips/{slip}/corrected-pdf', [SalarySlipController::class, 'corrected'])->name('payroll.salarySlips.corrected');
+    Route::get('/payroll/salary-slips/{slip}/correction', [SalarySlipController::class, 'correction'])->name('payroll.salarySlips.correction');
     Route::post('/payroll/salary-slips/generate', [SalarySlipController::class, 'generate'])->name('payroll.salarySlips.generate');
     Route::post('/payroll/salary-slips/{slip}/post', [SalarySlipController::class, 'post'])->name('payroll.salarySlips.post');
     Route::post('/payroll/salary-slips/{slip}/unpost', [SalarySlipController::class, 'unpost'])->name('payroll.salarySlips.unpost');

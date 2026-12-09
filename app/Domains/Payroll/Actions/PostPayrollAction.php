@@ -242,7 +242,11 @@ class PostPayrollAction
         $lines = $slip->rateLines();
 
         $credits = [];
-        foreach ($slip->chargeAmounts() as $code => $amount) {
+        // Booked amounts: the month's own plus corrections of earlier months.
+        foreach ($slip->bookedChargeAmounts() as $code => $amount) {
+            if (Money::compare($amount, Money::zero()) < 0) {
+                throw new \DomainException(__('app.payroll_correction_exceeds_month', ['code' => $code, 'name' => $slip->employee_name]));
+            }
             if (! Money::isPositive($amount)) {
                 continue;
             }

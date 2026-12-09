@@ -156,7 +156,8 @@ final class GenerateSalaryCertificateAction
         $remarks = [];
         foreach ($slips as $slip) {
             $lines = $slip->rateLines();
-            foreach ($slip->chargeAmounts() as $code => $amount) {
+            // With corrections of earlier months: the year's contributions as booked.
+            foreach ($slip->bookedChargeAmounts() as $code => $amount) {
                 $line = $lines[$code] ?? null;
                 $type = $line['type'] ?? (str_ends_with($code, '_employer') ? 'employer' : 'employee');
                 if ($type !== 'employee') {

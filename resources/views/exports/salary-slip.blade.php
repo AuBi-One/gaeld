@@ -10,12 +10,15 @@
 </head>
 <body>
     @include('exports._header', [
-        'docTitle' => __('exports.salary_slip.title'),
+        'docTitle' => $slip->getAttribute('correction_note') ? __('app.payroll_corrected_statement_title') : __('exports.salary_slip.title'),
         'docPeriod' => str_pad($slip->period_month, 2, '0', STR_PAD_LEFT).'/'.$slip->period_year,
         'docRef' => $employeeData['first_name'].' '.$employeeData['last_name'],
     ])
 
     <div class="section">
+        @if($slip->getAttribute('correction_note'))
+        <p style="font-weight: bold; margin: 0 0 8px 0;">{{ $slip->getAttribute('correction_note') }}</p>
+    @endif
         <div class="section-title">{{ __('exports.salary_slip.employee') }}</div>
         <table class="employee-info">
             <tr>
@@ -78,11 +81,12 @@
                 <th class="r">{{ __('exports.salary_slip.employee_share') }}</th>
             </tr>
             @foreach($slip->deductionRows() as $row)
-                @if(bccomp($row['employer'], '0', 2) > 0 || bccomp($row['employee'], '0', 2) > 0)
+                {{-- Correction rows of earlier months can be negative (a refund): shown signed. --}}
+                @if(bccomp($row['employer'], '0', 2) !== 0 || bccomp($row['employee'], '0', 2) !== 0)
                     <tr>
                         <td>{{ $row['name'] }}</td>
-                        <td class="right">{{ bccomp($row['employer'], '0', 2) > 0 ? number_format((float) $row['employer'], 2, '.', "'") : '—' }}</td>
-                        <td class="right">{{ bccomp($row['employee'], '0', 2) > 0 ? '-'.number_format((float) $row['employee'], 2, '.', "'") : '—' }}</td>
+                        <td class="right">{{ bccomp($row['employer'], '0', 2) !== 0 ? number_format((float) $row['employer'], 2, '.', "'") : '—' }}</td>
+                        <td class="right">{{ bccomp($row['employee'], '0', 2) !== 0 ? number_format(-(float) $row['employee'], 2, '.', "'") : '—' }}</td>
                     </tr>
                 @endif
             @endforeach

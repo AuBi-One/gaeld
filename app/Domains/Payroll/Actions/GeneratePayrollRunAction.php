@@ -8,6 +8,7 @@ use App\Domains\Payroll\Models\SalarySlip;
 use App\Domains\Payroll\Queries\DeductionRateSetQuery;
 use App\Domains\Payroll\Services\NullReimbursementSource;
 use App\Domains\Payroll\Services\PayrollCalculator;
+use App\Domains\Payroll\Services\SalarySlipCorrection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,7 @@ class GeneratePayrollRunAction
                         (int) ($adjustment['unpaid_leave_days'] ?? 0),
                         (string) ($adjustment['reimbursement_amount'] ?? '0.00'),
                         $resolved,
+                        $this->corrections($employee, $adjustment, $month, $year),
                     );
                     $slip->posting_date = $postingDate !== null ? Carbon::parse($postingDate) : null;
                     $slip->save();
@@ -113,6 +115,7 @@ class GeneratePayrollRunAction
                     (int) ($adjustment['unpaid_leave_days'] ?? 0),
                     (string) ($adjustment['reimbursement_amount'] ?? '0.00'),
                     $this->resolveItems($employee, $adjustment, $month, $year),
+                    $this->corrections($employee, $adjustment, $month, $year),
                 );
             })
             ->values();
@@ -165,5 +168,33 @@ class GeneratePayrollRunAction
             ->orderBy('first_name')
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * Corrections of earlier posted months the run should carry for the employee: computed here,
+     * never taken from the request (only which months to correct).
+     *
+     * @param  array<string, mixed>  $adjustment
+     * @return list<array{code: string, amount: string, period: string, source_slip_id: string, note: string|null}>
+     */
+    private function corrections(Employee $employee, array $adjustment, int $month, int $year): array
+    {
+        $corrections = [];
+        foreach ((array) ($adjustment['correct_slip_ids'] ?? []) as $sourceId) {
+            // Locked: two runs at once must not both carry the full correction.
+            $source = SalarySlip::query()->where('employee_id', $employee->id)->whereKey((string) $sourceId)->lockForUpdate()->first();
+            if ($source === null || $source->posted_at === null
+                || $source->period_year * 12 + $source->period_month >= $year * 12 + $month) {
+                throw new \DomainException(__('app.payroll_correction_source_invalid', ['name' => $employee->fullName()]));
+            }
+            foreach (app(SalarySlipCorrection::class)->propose($source) as $line) {
+                $corrections[] = [
+                    'code' => $line['code'], 'amount' => $line['amount'], 'period' => $line['period'],
+                    'source_slip_id' => $line['source_slip_id'], 'note' => null,
+                ];
+            }
+        }
+
+        return $corrections;
     }
 }

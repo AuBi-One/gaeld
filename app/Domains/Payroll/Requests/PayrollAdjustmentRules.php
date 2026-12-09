@@ -106,6 +106,9 @@ final class PayrollAdjustmentRules
             'adjustments.*.unpaid_leave_days' => self::unpaidLeaveDays($request),
             'adjustments.*.reimbursement_amount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0'],
             'adjustments.*.reimbursement_item_ids' => ['nullable', 'array', 'max:200'],
+            // Earlier posted months to correct on this slip (the amounts are computed by the server).
+            'adjustments.*.correct_slip_ids' => ['nullable', 'array', 'max:24'],
+            'adjustments.*.correct_slip_ids.*' => ['uuid', 'distinct'],
             'adjustments.*.reimbursement_item_ids.*' => ['string', 'max:64', 'distinct'],
         ];
     }

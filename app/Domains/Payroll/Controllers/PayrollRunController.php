@@ -60,6 +60,15 @@ class PayrollRunController extends Controller
             'employees' => $employees,
             'fiscalYears' => $fiscalYears,
             'defaultPeriod' => ['month' => $next->month, 'year' => $next->year],
+            // Posted months of the last year that a slip of this run can correct, by employee.
+            'correctableSlips' => SalarySlip::query()
+                ->whereIn('employee_id', $employees->pluck('id'))
+                ->whereNotNull('posted_at')
+                ->whereRaw('period_year * 12 + period_month >= ?', [now()->year * 12 + now()->month - 13])
+                ->orderByDesc('period_year')->orderByDesc('period_month')
+                ->get(['id', 'employee_id', 'period_year', 'period_month'])
+                ->groupBy('employee_id')
+                ->map(fn ($slips) => $slips->map(fn (SalarySlip $s) => ['id' => $s->id, 'period' => sprintf('%04d-%02d', $s->period_year, $s->period_month)])->values()),
             // For the last step, the salary payment file.
             'bankAccounts' => $request->user()?->can('viewAny', BankAccount::class) && $request->user()->hasPermissionTo(Permission::PayrollEdit)
                 ? BankAccount::query()->where('is_active', true)->where('currency', 'CHF')->whereNotNull('iban')->orderBy('name')->get(['id', 'name', 'iban', 'currency'])

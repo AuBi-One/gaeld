@@ -13,8 +13,10 @@ use App\Domains\Payroll\Models\Employee;
 use App\Domains\Payroll\Models\SalarySlip;
 use App\Domains\Payroll\Requests\PayrollAdjustmentRules;
 use App\Domains\Payroll\Services\PayrollCalculator;
+use App\Domains\Payroll\Services\SalarySlipCorrection;
 use App\Http\Controllers\Controller;
 use App\Support\FeatureFlag;
+use App\Support\Money;
 use App\Support\Pdf\PdfLayouts;
 use App\Support\PdfExportService;
 use Illuminate\Http\JsonResponse;
@@ -260,6 +262,65 @@ class SalarySlipController extends Controller
         }
 
         $data = ['slip' => $slip, 'employeeData' => $employeeData, 'organization' => $slip->organization];
+
+        return $request->boolean('inline')
+            ? $pdf->stream('exports.salary-slip', $data, $filename)
+            : $pdf->download('exports.salary-slip', $data, $filename);
+    }
+
+    /**
+     * What correcting this posted month on a later slip would carry, by line.
+     */
+    public function correction(SalarySlip $slip, SalarySlipCorrection $corrections): JsonResponse
+    {
+        $this->authorize('view', $slip);
+        $this->authorize('create', SalarySlip::class);
+
+        try {
+            return new JsonResponse(['lines' => $corrections->propose($slip)]);
+        } catch (\DomainException $e) {
+            return new JsonResponse(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * The corrected statement of a posted month (document only, nothing is booked): the month
+     * recalculated as it should have been, the difference being settled on a later slip.
+     */
+    public function corrected(SalarySlip $slip, Request $request, SalarySlipCorrection $corrections, PdfExportService $pdf, PdfLayouts $layouts): HttpResponse|RedirectResponse
+    {
+        $this->authorize('view', $slip);
+        $this->authorize('create', SalarySlip::class); // a document prepared by payroll, not by the employee
+        abort_if($slip->posted_at === null, 404);
+
+        $slip->loadMissing('organization');
+        try {
+            $fresh = $corrections->recalculated($slip);
+        } catch (\DomainException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+        // Source tax is not corrected: the statement keeps the one deducted, and its net.
+        $sourceTax = (string) ($slip->deductions['source_tax'] ?? $slip->source_tax_amount ?? '0.00'); // migrated slips: in deductions
+        $freshTax = (string) ($fresh->source_tax_amount ?? '0.00');
+        $deductions = (array) $fresh->deductions;
+        $deductions['source_tax'] = $sourceTax;
+        $deductions['net_salary'] = Money::subtract(Money::add((string) $deductions['net_salary'], $freshTax), $sourceTax);
+        $fresh->forceFill(['deductions' => $deductions, 'net_salary' => $deductions['net_salary'], 'source_tax_amount' => $slip->source_tax_amount, 'source_tax_rate' => $slip->source_tax_rate]);
+        $fresh->setRelation('organization', $slip->organization);
+        $locale = $slip->organization?->locale ?: app()->getLocale();
+        $fresh->setAttribute('correction_note', __('app.payroll_corrected_statement_note', ['date' => $slip->posted_at->format('d.m.Y')], $locale));
+        $filename = str_replace('.pdf', '_'.__('app.payroll_corrected_file_word', [], $locale).'.pdf', $slip->documentFilename());
+        $disposition = $request->boolean('inline') ? HeaderUtils::DISPOSITION_INLINE : HeaderUtils::DISPOSITION_ATTACHMENT;
+
+        $layout = $layouts->salarySlip($slip->organization);
+        if ($layout !== null) {
+            return new HttpResponse($layout->renderSalarySlip($fresh, $slip->organization), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => HeaderUtils::makeDisposition($disposition, $filename, Str::ascii($filename)),
+            ]);
+        }
+
+        $data = ['slip' => $fresh, 'employeeData' => $fresh->employeeDocumentData(), 'organization' => $slip->organization];
 
         return $request->boolean('inline')
             ? $pdf->stream('exports.salary-slip', $data, $filename)

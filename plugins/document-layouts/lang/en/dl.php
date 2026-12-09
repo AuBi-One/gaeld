@@ -43,4 +43,6 @@ return [
     'reimbursement' => 'Expense reimbursement',
     'net_salary' => 'Net monthly salary',
     'payment' => 'Payment',
+    'slip_title_corrected' => 'Corrected salary slip',
+    'slip_correction' => 'Correction :name :period',
 ];
